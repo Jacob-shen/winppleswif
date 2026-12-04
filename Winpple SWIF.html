@@ -1,0 +1,1403 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
+<title>Winpple SWIF · 文件传输</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<style>
+:root{
+  --bg:#0f1115;--surface:#1a1d24;--surface2:#242830;--border:#2e3340;
+  --text:#e8eaed;--text2:#9aa0ab;--accent:#4f8cff;--accent2:#3a6fd8;
+  --green:#34c759;--red:#ff453a;--orange:#ff9f0a;--radius:14px;
+  --safe-bottom:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  font-size:15px;line-height:1.45;overflow:hidden;-webkit-user-select:none;user-select:none}
+button{font-family:inherit;cursor:pointer;border:none}
+input{font-family:inherit;-webkit-user-select:text;user-select:text}
+
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 16px 8px;
+  padding-top:max(12px,env(safe-area-inset-top));background:var(--bg);
+  border-bottom:1px solid var(--border);position:sticky;top:0;z-index:10}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.3px}
+.brand span{color:var(--accent)}
+.tabs{display:flex;gap:4px;background:var(--surface);border-radius:10px;padding:3px}
+.tab{padding:7px 14px;border-radius:8px;background:transparent;color:var(--text2);
+  font-size:13px;font-weight:600;transition:all .18s}
+.tab.active{background:var(--surface2);color:var(--text)}
+.tab:active{transform:scale(.96)}
+
+.content{height:calc(100% - 56px);overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:16px;padding-bottom:calc(24px + var(--safe-bottom))}
+.page{display:none;animation:fadeIn .2s ease}
+.page.active{display:block}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);
+  padding:16px;margin-bottom:14px}
+.card-title{font-size:13px;font-weight:600;color:var(--text2);margin-bottom:10px;
+  text-transform:uppercase;letter-spacing:.5px}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+  padding:12px 20px;border-radius:11px;font-size:15px;font-weight:600;
+  background:var(--surface2);color:var(--text);transition:all .15s;width:100%}
+.btn:active{transform:scale(.97);opacity:.9}
+.btn:disabled{opacity:.4;pointer-events:none}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:active{background:var(--accent2)}
+.btn-green{background:var(--green);color:#000}
+.btn-sm{padding:8px 14px;font-size:13px;width:auto;border-radius:9px}
+
+.connection-status{display:flex;align-items:center;gap:10px;padding:12px 14px;
+  border-radius:11px;background:var(--surface);border:1px solid var(--border);
+  font-size:14px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--text2);flex-shrink:0}
+.dot.on{background:var(--green);box-shadow:0 0 8px rgba(52,199,89,.6)}
+.dot.connecting{background:var(--orange);animation:pulse 1s infinite}
+@keyframes pulse{50%{opacity:.35}}
+
+.mode-switch{display:flex;gap:4px;background:var(--surface2);border-radius:10px;
+  padding:3px;margin:10px 0 8px}
+.mode-switch button{flex:1;padding:9px 0;border-radius:8px;background:transparent;
+  color:var(--text2);font-size:13px;font-weight:600;transition:all .18s}
+.mode-switch button.active{background:var(--surface);color:var(--text)}
+.mode-switch button:active{transform:scale(.97)}
+
+.device-tag{font-size:12px;color:var(--text2);text-align:center;margin-bottom:10px}
+.device-tag b{color:var(--accent);font-weight:600}
+
+.mode-pane{display:none}
+.mode-pane.active{display:block}
+
+.qr-wrap{display:flex;justify-content:center;padding:10px 0 4px}
+.qr-box{background:#fff;padding:10px;border-radius:12px;line-height:0}
+.qr-box img,.qr-box canvas{display:block}
+
+.code-display{font-size:52px;font-weight:800;letter-spacing:14px;text-align:center;
+  padding:8px 0 4px;color:var(--accent);user-select:all;cursor:text;
+  font-variant-numeric:tabular-nums;font-family:ui-monospace,Menlo,Consolas,monospace}
+.code-hint{text-align:center;font-size:13px;color:var(--text2);padding-bottom:4px}
+
+.divider{border-top:1px solid var(--border);margin:14px 0}
+.section-label{font-size:13px;color:var(--text2);margin-bottom:8px}
+
+.code-input-row{display:flex;gap:8px;justify-content:center;margin-top:8px}
+.code-input{width:170px;flex:none;padding:12px 0;border-radius:11px;
+  border:1px solid var(--border);background:var(--surface2);color:var(--text);
+  font-size:24px;font-weight:700;letter-spacing:8px;text-align:center;
+  font-variant-numeric:tabular-nums;outline:none;
+  font-family:ui-monospace,Menlo,Consolas,monospace;-moz-appearance:textfield;
+  appearance:textfield}
+.code-input:focus{border-color:var(--accent)}
+.code-input::placeholder{letter-spacing:1px;font-size:13px;font-weight:400;color:var(--text2)}
+.code-input-row .btn{width:auto;flex:none;padding:12px 20px}
+
+.connect-error{font-size:12px;color:var(--red);margin-top:8px;min-height:16px;
+  text-align:center;opacity:0;transition:opacity .2s}
+.connect-error.show{opacity:1}
+
+.paired-badge{display:flex;align-items:center;gap:8px;font-size:14px;
+  color:var(--green);font-weight:600;padding:4px 0}
+.paired-badge::before{content:'✓';width:22px;height:22px;border-radius:50%;
+  background:var(--green);color:#000;display:flex;align-items:center;
+  justify-content:center;font-size:13px;font-weight:700}
+
+.file-list{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.file-item{display:flex;gap:10px;align-items:center;padding:10px;
+  background:var(--surface2);border-radius:11px}
+.file-thumb{width:44px;height:44px;border-radius:8px;flex-shrink:0;
+  background:var(--surface);display:flex;align-items:center;justify-content:center;
+  font-size:18px;overflow:hidden;position:relative}
+.file-thumb img{width:100%;height:100%;object-fit:cover;filter:blur(6px);transform:scale(1.1)}
+.file-info{flex:1;min-width:0}
+.file-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.file-meta{font-size:11px;color:var(--text2);margin-top:2px}
+
+.pick-area{border:2px dashed var(--border);border-radius:var(--radius);
+  padding:24px 16px;text-align:center;color:var(--text2);font-size:14px;
+  transition:border-color .2s;cursor:pointer;display:block}
+.pick-area:active{border-color:var(--accent)}
+.pick-area .icon{font-size:28px;margin-bottom:6px}
+.pick-area input{display:none}
+
+.progress-wrap{margin-top:12px}
+.progress-bar-bg{height:8px;border-radius:4px;background:var(--surface2);overflow:hidden}
+.progress-bar-fill{height:100%;border-radius:4px;
+  background:linear-gradient(90deg,var(--accent),#7aa8ff);transition:width .15s linear;width:0}
+.progress-stats{display:flex;justify-content:space-between;font-size:12px;
+  color:var(--text2);margin-top:6px;flex-wrap:wrap;gap:4px 12px}
+.progress-stats b{color:var(--text);font-weight:600}
+
+.received-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));
+  gap:10px;margin-top:8px}
+.received-item{background:var(--surface2);border-radius:11px;overflow:hidden;
+  display:flex;flex-direction:column}
+.received-preview{aspect-ratio:1;background:var(--surface);display:flex;
+  align-items:center;justify-content:center;font-size:32px;overflow:hidden}
+.received-preview img{width:100%;height:100%;object-fit:cover}
+.received-body{padding:10px;display:flex;flex-direction:column;gap:6px}
+.received-name{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis}
+.received-size{font-size:11px;color:var(--text2)}
+.received-dl{margin-top:2px;padding:7px;border-radius:8px;background:var(--accent);
+  color:#fff;font-size:12px;font-weight:600;text-align:center;text-decoration:none;display:block}
+.received-dl:active{opacity:.8}
+
+.record-item{padding:12px 14px;background:var(--surface2);border-radius:11px;
+  margin-bottom:8px;font-size:13px}
+.record-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px}
+.record-time{font-size:11px;color:var(--text2)}
+.record-detail{font-size:12px;color:var(--text2)}
+.record-files{font-size:11px;color:var(--text2);margin-top:4px;word-break:break-all}
+
+.big-status{text-align:center;padding:20px 0 8px}
+.big-status .icon{font-size:40px;margin-bottom:6px}
+.big-status .title{font-size:18px;font-weight:700;margin-bottom:4px}
+.big-status .sub{font-size:13px;color:var(--text2)}
+.done-summary{margin-top:10px;font-size:13px;color:var(--text2);line-height:1.7}
+
+.empty{text-align:center;color:var(--text2);font-size:13px;padding:28px 0}
+
+.scan-modal{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.94);
+  display:none;align-items:center;justify-content:center;
+  padding:20px;padding-top:max(20px,env(safe-area-inset-top));
+  padding-bottom:max(20px,env(safe-area-inset-bottom))}
+.scan-modal.active{display:flex}
+.scan-modal-body{width:100%;max-width:420px;display:flex;flex-direction:column;gap:14px}
+.scan-modal-title{color:#fff;font-size:16px;font-weight:600;text-align:center}
+.scan-video-wrap{position:relative;width:100%;border-radius:14px;overflow:hidden;
+  background:#000;aspect-ratio:1}
+.scan-video-wrap video{width:100%;height:100%;object-fit:cover;display:block}
+.scan-overlay{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;pointer-events:none}
+.scan-frame{width:66%;aspect-ratio:1;border:2px solid var(--accent);
+  border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.35)}
+.scan-tip{font-size:12px;color:#9aa0ab;text-align:center}
+.scan-modal .btn{background:rgba(255,255,255,.12);color:#fff}
+
+@media (max-width:480px){
+  .content{padding:12px}.card{padding:14px}
+  .received-grid{grid-template-columns:repeat(2,1fr)}
+  .code-input{width:150px;font-size:22px;letter-spacing:6px;padding:11px 0}
+  .code-display{font-size:46px;letter-spacing:10px}
+  .tab{padding:6px 10px;font-size:12px}.brand{font-size:15px}
+  .progress-stats{font-size:11px}
+  .mode-switch button{font-size:12px;padding:8px 0}
+}
+@media (min-width:900px){.content{max-width:680px;margin:0 auto}}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">Winpple <span>SWIF</span></div>
+  <div class="tabs">
+    <button class="tab active" data-page="send">发送</button>
+    <button class="tab" data-page="receive">接收</button>
+    <button class="tab" data-page="recent">近期</button>
+  </div>
+</div>
+
+<div class="content">
+
+  <!-- ================= 发送页 ================= -->
+  <div class="page active" id="page-send">
+    <div class="card">
+      <div class="connection-status">
+        <span class="dot connecting" id="send-dot"></span>
+        <span id="send-status-text">正在初始化…</span>
+      </div>
+
+      <div id="send-connect-body" style="display:none;">
+        <div class="mode-switch" id="send-mode-switch">
+          <button data-mode="show">显示我的码</button>
+          <button data-mode="scan">扫对方的码</button>
+        </div>
+        <div class="device-tag" id="send-device-tag"></div>
+
+        <div class="mode-pane" data-pane="show">
+          <div class="qr-wrap"><div class="qr-box" id="send-qr-box"></div></div>
+          <div class="code-display" id="send-my-code">----</div>
+          <div class="code-hint">让对方扫二维码，或让对方输入这 4 位数字</div>
+        </div>
+
+        <div class="mode-pane" data-pane="scan">
+          <button class="btn btn-primary" id="send-scan-btn">📷 扫码连接</button>
+          <div class="code-input-row">
+            <input class="code-input" id="send-code-input" maxlength="4" inputmode="numeric" placeholder="对方代码" autocomplete="off">
+            <button class="btn btn-primary" id="send-connect-btn">连接</button>
+          </div>
+          <div style="font-size:12px;color:var(--text2);text-align:center;margin-top:10px;">
+            输入对方的 4 位代码，或点击上方扫码
+          </div>
+        </div>
+
+        <div class="connect-error" id="send-connect-error"></div>
+      </div>
+
+      <div id="send-paired" style="display:none;margin-top:10px;">
+        <div class="paired-badge">已配对</div>
+      </div>
+    </div>
+
+    <div class="card" id="send-file-card" style="display:none;">
+      <div class="card-title">选择文件</div>
+      <label class="pick-area">
+        <div class="icon">📂</div>
+        <div>点击选择文件，可多选</div>
+        <input type="file" id="file-input" multiple>
+      </label>
+      <div id="send-file-summary" style="display:none;margin-top:12px;">
+        <div style="font-size:13px;color:var(--text2);margin-bottom:4px;">
+          共 <b id="sum-count" style="color:var(--text);">0</b> 个文件 · 总计 <b id="sum-size" style="color:var(--text);">0 B</b>
+        </div>
+        <div class="file-list" id="send-file-list"></div>
+      </div>
+      <button class="btn btn-primary" id="btn-send-start" style="margin-top:14px;display:none;">开始发送</button>
+    </div>
+
+    <div class="card" id="send-progress-card" style="display:none;">
+      <div class="card-title">传输进度</div>
+      <div class="progress-wrap">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="send-progress-fill"></div></div>
+        <div class="progress-stats">
+          <span>已传 <b id="send-p-count">0/0</b></span>
+          <span><b id="send-p-percent">0%</b></span>
+          <span><b id="send-p-bytes">0 B</b> / <b id="send-p-total">0 B</b></span>
+          <span>速度 <b id="send-p-speed">—</b></span>
+          <span>剩余 <b id="send-p-eta">—</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="send-done-card" style="display:none;">
+      <div class="big-status">
+        <div class="icon">🎉</div>
+        <div class="title">传输完成</div>
+        <div class="sub" id="send-done-sub"></div>
+      </div>
+      <div class="done-summary" id="send-done-files"></div>
+      <button class="btn btn-primary" id="btn-send-continue" style="margin-top:14px;">继续传输</button>
+      <button class="btn" id="btn-send-disconnect" style="margin-top:8px;">断开连接</button>
+    </div>
+  </div>
+
+  <!-- ================= 接收页 ================= -->
+  <div class="page" id="page-receive">
+    <div class="card">
+      <div class="connection-status">
+        <span class="dot connecting" id="recv-dot"></span>
+        <span id="recv-status-text">正在初始化…</span>
+      </div>
+
+      <div id="recv-connect-body" style="display:none;">
+        <div class="mode-switch" id="recv-mode-switch">
+          <button data-mode="show">显示我的码</button>
+          <button data-mode="scan">扫对方的码</button>
+        </div>
+        <div class="device-tag" id="recv-device-tag"></div>
+
+        <div class="mode-pane" data-pane="show">
+          <div class="qr-wrap"><div class="qr-box" id="recv-qr-box"></div></div>
+          <div class="code-display" id="recv-my-code">----</div>
+          <div class="code-hint">让对方扫二维码，或让对方输入这 4 位数字</div>
+        </div>
+
+        <div class="mode-pane" data-pane="scan">
+          <button class="btn btn-primary" id="recv-scan-btn">📷 扫码连接</button>
+          <div class="code-input-row">
+            <input class="code-input" id="recv-code-input" maxlength="4" inputmode="numeric" placeholder="对方代码" autocomplete="off">
+            <button class="btn btn-primary" id="recv-connect-btn">连接</button>
+          </div>
+          <div style="font-size:12px;color:var(--text2);text-align:center;margin-top:10px;">
+            输入对方的 4 位代码，或点击上方扫码
+          </div>
+        </div>
+
+        <div class="connect-error" id="recv-connect-error"></div>
+      </div>
+
+      <div id="recv-paired" style="display:none;margin-top:10px;">
+        <div class="paired-badge">已配对</div>
+      </div>
+    </div>
+
+    <div class="card" id="recv-ready-card" style="display:none;">
+      <div class="big-status">
+        <div class="icon">📥</div>
+        <div class="title">已准备好接收</div>
+        <div class="sub">等待对方在发送页选择并发送文件</div>
+      </div>
+    </div>
+
+    <div class="card" id="recv-progress-card" style="display:none;">
+      <div class="card-title">正在接收</div>
+      <div class="progress-wrap">
+        <div class="progress-bar-bg"><div class="progress-bar-fill" id="recv-progress-fill"></div></div>
+        <div class="progress-stats">
+          <span>已接收 <b id="recv-p-count">0/0</b></span>
+          <span><b id="recv-p-percent">0%</b></span>
+          <span><b id="recv-p-bytes">0 B</b> / <b id="recv-p-total">0 B</b></span>
+          <span>速度 <b id="recv-p-speed">—</b></span>
+          <span>剩余 <b id="recv-p-eta">—</b></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="recv-done-card" style="display:none;">
+      <div class="big-status">
+        <div class="icon">✅</div>
+        <div class="title">接收完成</div>
+        <div class="sub" id="recv-done-sub"></div>
+      </div>
+      <div class="received-grid" id="recv-received-grid"></div>
+      <button class="btn btn-green" id="btn-download-all" style="margin-top:14px;">一键下载全部</button>
+      <div style="font-size:12px;color:var(--text2);text-align:center;margin-top:10px;">
+        若对方继续发送，这里会自动刷新
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 近期页 ================= -->
+  <div class="page" id="page-recent">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div class="card-title" style="margin:0;">近期传输</div>
+        <button class="btn btn-sm" id="btn-clear-recent" style="background:transparent;color:var(--red);padding:4px 8px;">清空</button>
+      </div>
+      <div id="recent-list"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ================= 扫码弹窗 ================= -->
+<div class="scan-modal" id="scan-modal">
+  <div class="scan-modal-body">
+    <div class="scan-modal-title">扫描二维码</div>
+    <div class="scan-video-wrap">
+      <video id="scan-modal-video" playsinline muted></video>
+      <div class="scan-overlay"><div class="scan-frame"></div></div>
+    </div>
+    <canvas id="scan-modal-canvas" style="display:none;"></canvas>
+    <div class="scan-tip">将对方的二维码对准取景框，识别到后会自动关闭</div>
+    <button class="btn" id="scan-modal-cancel">取消</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   Winpple SWIF · 双向对等版 + 设备智能分配 + 接收自动跳转
+   ============================================================ */
+
+const ID_PREFIX = 'winppleswif4';
+const CHUNK_SIZE = 4 * 1024 * 1024;
+const MODE_STORAGE_KEY = 'swif-ui-mode';
+
+const DB_NAME = 'winpple_swif';
+const DB_VERSION = 1;
+const STORE_SENT = 'sent_records';
+const STORE_RECV = 'recv_records';
+const STORE_RECV_FILES = 'recv_files';
+
+const $ = (s, p = document) => p.querySelector(s);
+const $$ = (s, p = document) => [...p.querySelectorAll(s)];
+
+// ============================================================
+//  设备检测
+// ============================================================
+const deviceKind = (() => {
+  const ua = navigator.userAgent || '';
+  const platform = navigator.platform || '';
+  if (/iPhone|iPod/i.test(ua)) return 'iphone';
+  if (/iPad/i.test(ua)) return 'ipad';
+  if (platform === 'MacIntel' && navigator.maxTouchPoints > 1) return 'ipad';
+  if (/Android/i.test(ua)) return 'android';
+  if (/Windows/i.test(ua)) return 'windows';
+  if (/Macintosh|Mac OS X/i.test(ua)) return 'mac';
+  if (/Linux/i.test(ua)) return 'linux';
+  return 'other';
+})();
+
+const deviceName = {
+  iphone: 'iPhone',
+  ipad: 'iPad',
+  android: 'Android 设备',
+  windows: 'Windows 电脑',
+  mac: 'Mac',
+  linux: 'Linux',
+  other: '未知设备'
+}[deviceKind];
+
+const preferScanMode = ['iphone', 'ipad', 'android'].includes(deviceKind);
+const defaultMode = preferScanMode ? 'scan' : 'show';
+
+function loadSavedMode() {
+  try {
+    const v = localStorage.getItem(MODE_STORAGE_KEY);
+    if (v === 'show' || v === 'scan') return v;
+  } catch (e) {}
+  return null;
+}
+const savedMode = loadSavedMode();
+const initialMode = savedMode || defaultMode;
+const uiMode = { send: initialMode, recv: initialMode };
+
+// ============================================================
+//  全局连接状态
+// ============================================================
+const connState = {
+  myCode: null,
+  peer: null,
+  peerReady: false,
+  paired: false,
+  activeConn: null,
+  connectingCode: null,
+  connectingConn: null,
+  pairedWith: null
+};
+
+const sendState = {
+  files: [], totalBytes: 0, sentBytes: 0, sentFileCount: 0,
+  startTime: 0, sending: false, currentFileIndex: 0, currentChunkOffset: 0
+};
+const recvState = {
+  totalBytes: 0, receivedBytes: 0, receivedFileCount: 0, totalFileCount: 0,
+  startTime: 0, meta: null, currentChunks: [], currentReceivedSize: 0,
+  receivedFiles: []
+};
+
+// ============================================================
+//  页面切换（统一入口）
+// ============================================================
+function switchToPage(pageName, options = {}) {
+  if (!['send', 'receive', 'recent'].includes(pageName)) return;
+  $$('.tab').forEach(t => t.classList.toggle('active', t.dataset.page === pageName));
+  $$('.page').forEach(p => p.classList.toggle('active', p.id === `page-${pageName}`));
+  if (pageName === 'recent') renderRecent();
+  // 切页时若扫码弹窗开着就关掉，避免摄像头继续占用
+  closeScanModal();
+
+  if (options.scrollTop) {
+    const content = $('.content');
+    if (content) content.scrollTop = 0;
+  }
+}
+
+$$('.tab').forEach(tab => {
+  tab.addEventListener('click', () => switchToPage(tab.dataset.page));
+});
+
+// ============================================================
+//  工具函数
+// ============================================================
+function formatBytes(bytes) {
+  if (bytes === 0) return '0 B';
+  const k = 1024, sizes = ['B', 'KB', 'MB', 'GB'];
+  const i = Math.floor(Math.log(bytes) / Math.log(k));
+  return (bytes / Math.pow(k, i)).toFixed(i === 0 ? 0 : 1) + ' ' + sizes[i];
+}
+function formatTime(ms) {
+  if (!ms || ms < 0) return '—';
+  if (ms < 1000) return '<1s';
+  const s = Math.floor(ms / 1000);
+  if (s < 60) return s + 's';
+  return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+}
+function gen4Code() {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+function shortName(name, max = 22) {
+  if (!name) return '';
+  if (name.length <= max) return name;
+  const dot = name.lastIndexOf('.');
+  if (dot > 0 && name.length - dot < 8) return name.slice(0, max - 7) + '…' + name.slice(dot);
+  return name.slice(0, max) + '…';
+}
+function isImage(type) { return type && type.startsWith('image/'); }
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function showConnectError(prefix, msg) {
+  const el = $(`#${prefix}-connect-error`);
+  if (!el) return;
+  el.textContent = msg || '';
+  el.classList.toggle('show', !!msg);
+  if (msg) {
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.classList.remove('show'); }, 5000);
+  }
+}
+function extractCodeFromPeerId(peerId) {
+  if (!peerId || !peerId.startsWith(ID_PREFIX)) return null;
+  return peerId.slice(ID_PREFIX.length);
+}
+function getFileIcon(name, type) {
+  const ext = (name.split('.').pop() || '').toLowerCase();
+  if (['mp4','mov','avi','mkv','webm'].includes(ext) || (type && type.startsWith('video/'))) return '🎬';
+  if (['mp3','wav','aac','flac','m4a'].includes(ext) || (type && type.startsWith('audio/'))) return '🎵';
+  if (ext === 'pdf') return '📄';
+  if (['zip','rar','7z','tar','gz'].includes(ext)) return '🗜️';
+  if (['doc','docx'].includes(ext)) return '📝';
+  if (['xls','xlsx'].includes(ext)) return '📊';
+  if (['ppt','pptx'].includes(ext)) return '📽️';
+  return '📎';
+}
+
+// ============================================================
+//  IndexedDB
+// ============================================================
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = e => {
+      const db = e.target.result;
+      if (!db.objectStoreNames.contains(STORE_SENT)) db.createObjectStore(STORE_SENT, { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains(STORE_RECV)) db.createObjectStore(STORE_RECV, { keyPath: 'id', autoIncrement: true });
+      if (!db.objectStoreNames.contains(STORE_RECV_FILES)) db.createObjectStore(STORE_RECV_FILES, { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+let _db = null;
+async function getDB() { if (!_db) _db = await openDB(); return _db; }
+function idbPut(storeName, value) {
+  return new Promise(async (resolve, reject) => {
+    const db = await getDB();
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).put(value);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+function idbGetAll(storeName) {
+  return new Promise(async (resolve, reject) => {
+    const db = await getDB();
+    const tx = db.transaction(storeName, 'readonly');
+    const req = tx.objectStore(storeName).getAll();
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function idbClear(storeName) {
+  return new Promise(async (resolve, reject) => {
+    const db = await getDB();
+    const tx = db.transaction(storeName, 'readwrite');
+    tx.objectStore(storeName).clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+async function saveRecvFileBlob(recordId, fileIndex, blob) {
+  const buf = await blob.arrayBuffer();
+  await idbPut(STORE_RECV_FILES, {
+    id: `${recordId}_${fileIndex}`, buf,
+    type: blob.type || 'application/octet-stream'
+  });
+}
+
+// ============================================================
+//  PeerJS
+// ============================================================
+function createPeerWithId(fullId) {
+  return new Peer(fullId, { debug: 1 });
+}
+function initPeer(attempt = 0) {
+  return new Promise((resolve) => {
+    if (attempt > 10) {
+      updateConnectUI('send');
+      updateConnectUI('recv');
+      return resolve();
+    }
+    const code = gen4Code();
+    const fullId = ID_PREFIX + code;
+    connState.myCode = code;
+
+    const p = createPeerWithId(fullId);
+    let settled = false;
+
+    p.on('open', (id) => {
+      if (settled) return;
+      if (id !== fullId) {
+        settled = true;
+        try { p.destroy(); } catch (e) {}
+        setTimeout(() => initPeer(attempt + 1).then(resolve), 300);
+        return;
+      }
+      settled = true;
+      connState.peer = p;
+      connState.peerReady = true;
+      p.on('connection', onIncomingConnection);
+      p.on('error', err => console.warn('Peer error:', err));
+      updateConnectUI('send');
+      updateConnectUI('recv');
+      resolve();
+    });
+
+    p.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      try { p.destroy(); } catch (e) {}
+      setTimeout(() => initPeer(attempt + 1).then(resolve), 400);
+    });
+  });
+}
+
+// ============================================================
+//  UI 更新
+// ============================================================
+function renderQRCodeTo(container, text) {
+  if (!container) return;
+  if (container.dataset.lastCode === text) return;
+  container.dataset.lastCode = text;
+  container.innerHTML = '';
+  const size = preferScanMode ? 140 : 180;
+  try {
+    new QRCode(container, {
+      text, width: size, height: size,
+      colorDark: '#000000', colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } catch (e) { console.warn('QR render fail', e); }
+}
+
+function applyUIMode(prefix) {
+  const body = $(`#${prefix}-connect-body`);
+  if (!body) return;
+  const mode = uiMode[prefix] || 'show';
+
+  body.querySelectorAll('.mode-switch button').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  body.querySelectorAll('.mode-pane').forEach(p => {
+    p.classList.toggle('active', p.dataset.pane === mode);
+  });
+
+  const tag = $(`#${prefix}-device-tag`);
+  if (tag && !tag.dataset.filled) {
+    const modeName = defaultMode === 'scan' ? '扫码' : '显示码';
+    tag.innerHTML = `当前设备：<b>${deviceName}</b> · 默认${modeName}${savedMode ? '（已按你的偏好）' : ''}`;
+    tag.dataset.filled = '1';
+  }
+
+  if (mode === 'show' && connState.myCode) {
+    renderQRCodeTo($(`#${prefix}-qr-box`), connState.myCode);
+  }
+}
+
+function updateConnectUI(prefix) {
+  const dot = $(`#${prefix}-dot`);
+  const statusText = $(`#${prefix}-status-text`);
+  const body = $(`#${prefix}-connect-body`);
+  const pairedEl = $(`#${prefix}-paired`);
+  if (!dot || !statusText || !body || !pairedEl) return;
+
+  if (!connState.peerReady) {
+    dot.className = 'dot connecting';
+    statusText.textContent = '正在初始化…';
+    body.style.display = 'none';
+    pairedEl.style.display = 'none';
+    return;
+  }
+
+  if (connState.paired) {
+    dot.className = 'dot on';
+    statusText.textContent = '已配对 · ' + (connState.pairedWith || '');
+    body.style.display = 'none';
+    pairedEl.style.display = 'block';
+  } else {
+    dot.className = 'dot';
+    statusText.textContent = '等待连接 · 你的代码 ' + connState.myCode;
+    body.style.display = 'block';
+    pairedEl.style.display = 'none';
+
+    const codeEl = $(`#${prefix}-my-code`);
+    if (codeEl) codeEl.textContent = connState.myCode;
+
+    applyUIMode(prefix);
+  }
+}
+
+function onPaired() {
+  updateConnectUI('send');
+  updateConnectUI('recv');
+  $('#send-file-card').style.display = 'block';
+  $('#send-done-card').style.display = 'none';
+  $('#recv-ready-card').style.display = 'block';
+  $('#recv-done-card').style.display = 'none';
+  $('#recv-progress-card').style.display = 'none';
+}
+function onDisconnected() {
+  updateConnectUI('send');
+  updateConnectUI('recv');
+  $('#send-file-card').style.display = 'none';
+  $('#recv-ready-card').style.display = 'none';
+  showConnectError('send', '连接已断开');
+  showConnectError('recv', '连接已断开');
+  closeScanModal();
+}
+
+// ============================================================
+//  连接管理
+// ============================================================
+function attemptConnect(theirCode, silent) {
+  if (connState.paired) { if (!silent) showConnectError('send', '已配对'); return; }
+  if (!connState.peerReady) { if (!silent) showConnectError('send', '正在初始化，请稍候'); return; }
+  if (theirCode === connState.myCode) { if (!silent) showConnectError('send', '不能连接自己'); return; }
+  if (connState.connectingCode) { if (!silent) showConnectError('send', '正在连接中…'); return; }
+
+  const activePage = document.querySelector('.page.active');
+  const prefix = (activePage && activePage.id === 'page-receive') ? 'recv' : 'send';
+  showConnectError('send', '');
+  showConnectError('recv', '');
+
+  connState.connectingCode = theirCode;
+  const conn = connState.peer.connect(ID_PREFIX + theirCode, {
+    reliable: true,
+    metadata: { i: connState.myCode }
+  });
+  connState.connectingConn = conn;
+
+  let settled = false;
+  conn.on('open', () => {
+    if (settled) return;
+    settled = true;
+    if (connState.paired) { try { conn.close(); } catch (e) {} return; }
+
+    if (connState.myCode >= theirCode) {
+      try { conn.close(); } catch (e) {}
+      if (connState.connectingConn === conn) {
+        connState.connectingConn = null;
+        connState.connectingCode = null;
+      }
+      return;
+    }
+    connState.connectingConn = null;
+    connState.connectingCode = null;
+    acceptConnection(conn, theirCode);
+  });
+
+  conn.on('error', (err) => {
+    if (settled) return;
+    settled = true;
+    if (connState.connectingConn === conn) {
+      connState.connectingConn = null;
+      connState.connectingCode = null;
+    }
+    if (silent) return;
+    let msg = '连接失败';
+    if (err.type === 'peer-unavailable') msg = '对方不在线，或代码有误';
+    else if (err.type === 'network') msg = '网络错误，请检查网络';
+    showConnectError(prefix, msg);
+  });
+
+  setTimeout(() => {
+    if (!settled && connState.connectingConn === conn) {
+      settled = true;
+      try { conn.close(); } catch (e) {}
+      connState.connectingConn = null;
+      connState.connectingCode = null;
+      if (!silent) showConnectError(prefix, '连接超时，请确认对方在线');
+    }
+  }, 15000);
+}
+
+function onIncomingConnection(conn) {
+  if (connState.paired) { try { conn.close(); } catch (e) {} return; }
+  const theirCode = extractCodeFromPeerId(conn.peer);
+  if (!theirCode) { try { conn.close(); } catch (e) {} return; }
+  const initiatorCode = (conn.metadata && conn.metadata.i) || theirCode;
+
+  if (initiatorCode >= connState.myCode) {
+    try { conn.close(); } catch (e) {}
+    if (!connState.paired && !connState.connectingCode) {
+      attemptConnect(theirCode, true);
+    }
+    return;
+  }
+  if (connState.connectingConn) {
+    try { connState.connectingConn.close(); } catch (e) {}
+    connState.connectingConn = null;
+    connState.connectingCode = null;
+  }
+  acceptConnection(conn, theirCode);
+}
+
+function acceptConnection(conn, theirCode) {
+  const finish = () => {
+    if (connState.paired) { try { conn.close(); } catch (e) {} return; }
+    connState.activeConn = conn;
+    connState.paired = true;
+    connState.pairedWith = theirCode;
+    connState.connectingCode = null;
+    connState.connectingConn = null;
+
+    conn.on('data', onGlobalData);
+    conn.on('close', () => {
+      if (connState.activeConn === conn) {
+        connState.paired = false;
+        connState.activeConn = null;
+        connState.pairedWith = null;
+        onDisconnected();
+      }
+    });
+    conn.on('error', err => console.warn('conn error:', err));
+    onPaired();
+    closeScanModal();
+  };
+  if (conn.open) finish();
+  else conn.on('open', finish);
+}
+
+// ============================================================
+//  数据分发（关键：收到 manifest 自动切到接收页）
+// ============================================================
+function onGlobalData(data) {
+  if (!data || typeof data !== 'object') return;
+
+  if (data.t === 'manifest') {
+    // ★ 自动跳转到接收页，并滚到顶部，让用户立刻看到进度
+    switchToPage('receive', { scrollTop: true });
+
+    recvState.totalFileCount = data.totalFiles;
+    recvState.totalBytes = data.totalBytes;
+    recvState.receivedBytes = 0;
+    recvState.receivedFileCount = 0;
+    recvState.receivedFiles = [];
+    recvState.startTime = Date.now();
+    $('#recv-ready-card').style.display = 'none';
+    $('#recv-progress-card').style.display = 'block';
+    $('#recv-done-card').style.display = 'none';
+    updateRecvProgress(0, 0);
+    return;
+  }
+  if (data.t === 'file-start') {
+    recvState.meta = data;
+    recvState.currentChunks = [];
+    recvState.currentReceivedSize = 0;
+    return;
+  }
+  if (data.t === 'chunk') {
+    const ab = data.data;
+    recvState.currentChunks.push(ab);
+    recvState.currentReceivedSize += ab.byteLength;
+    recvState.receivedBytes += ab.byteLength;
+    tickRecvProgress();
+    return;
+  }
+  if (data.t === 'file-end') {
+    finalizeRecvFile();
+    return;
+  }
+}
+
+// ============================================================
+//  发送端
+// ============================================================
+$('#file-input').addEventListener('change', e => {
+  const files = [...e.target.files];
+  if (!files.length) return;
+  sendState.files = files.map((file, i) => ({
+    file, name: file.name, size: file.size,
+    type: file.type || 'application/octet-stream', id: i
+  }));
+  sendState.totalBytes = files.reduce((s, f) => s + f.size, 0);
+  renderSendFileList();
+  e.target.value = '';
+});
+
+function renderSendFileList() {
+  const list = $('#send-file-list');
+  const summary = $('#send-file-summary');
+  const startBtn = $('#btn-send-start');
+  list.innerHTML = '';
+  if (!sendState.files.length) {
+    summary.style.display = 'none';
+    startBtn.style.display = 'none';
+    return;
+  }
+  summary.style.display = 'block';
+  $('#sum-count').textContent = sendState.files.length;
+  $('#sum-size').textContent = formatBytes(sendState.totalBytes);
+  startBtn.style.display = 'block';
+
+  sendState.files.forEach(f => {
+    const item = document.createElement('div');
+    item.className = 'file-item';
+    const thumb = document.createElement('div');
+    thumb.className = 'file-thumb';
+    if (isImage(f.type)) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(f.file);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      thumb.appendChild(img);
+    } else {
+      thumb.textContent = getFileIcon(f.name, f.type);
+    }
+    const info = document.createElement('div');
+    info.className = 'file-info';
+    info.innerHTML = `<div class="file-name">${escapeHtml(f.name)}</div>
+      <div class="file-meta">${formatBytes(f.size)} · ${escapeHtml(f.type.split('/')[0] || '文件')}</div>`;
+    item.appendChild(thumb);
+    item.appendChild(info);
+    list.appendChild(item);
+  });
+}
+
+$('#btn-send-start').addEventListener('click', () => {
+  if (!connState.activeConn || !connState.activeConn.open) {
+    alert('连接尚未就绪，请等待配对完成。');
+    return;
+  }
+  if (!sendState.files.length) return;
+  startSend();
+});
+
+function startSend() {
+  sendState.sentBytes = 0;
+  sendState.sentFileCount = 0;
+  sendState.currentFileIndex = 0;
+  sendState.currentChunkOffset = 0;
+  sendState.sending = true;
+  sendState.startTime = Date.now();
+
+  $('#send-file-card').style.display = 'none';
+  $('#send-done-card').style.display = 'none';
+  $('#send-progress-card').style.display = 'block';
+  updateSendProgress(0, 0);
+
+  try {
+    connState.activeConn.send({
+      t: 'manifest',
+      files: sendState.files.map(f => ({ name: f.name, size: f.size, type: f.type })),
+      totalBytes: sendState.totalBytes,
+      totalFiles: sendState.files.length
+    });
+  } catch (e) { console.error('发送 manifest 失败', e); }
+
+  setTimeout(() => sendNextFile(), 200);
+}
+
+function sendNextFile() {
+  if (!sendState.sending) return;
+  if (sendState.currentFileIndex >= sendState.files.length) { finishSend(); return; }
+  const f = sendState.files[sendState.currentFileIndex];
+  sendState.currentChunkOffset = 0;
+  try {
+    connState.activeConn.send({
+      t: 'file-start',
+      index: sendState.currentFileIndex,
+      name: f.name, size: f.size, type: f.type,
+      totalFiles: sendState.files.length
+    });
+  } catch (e) { console.error(e); }
+  sendChunks(f);
+}
+
+async function sendChunks(f) {
+  const file = f.file;
+  while (sendState.currentChunkOffset < file.size && sendState.sending) {
+    if (!connState.activeConn || !connState.activeConn.open) {
+      console.warn('连接已断开，停止发送');
+      sendState.sending = false;
+      return;
+    }
+    const dc = connState.activeConn.dataChannel;
+    if (dc && dc.bufferedAmount > 8 * 1024 * 1024) {
+      await new Promise(r => setTimeout(r, 50));
+      continue;
+    }
+    const end = Math.min(sendState.currentChunkOffset + CHUNK_SIZE, file.size);
+    const blob = file.slice(sendState.currentChunkOffset, end);
+    let ab;
+    try {
+      ab = await blob.arrayBuffer();
+      connState.activeConn.send({
+        t: 'chunk',
+        index: sendState.currentFileIndex,
+        offset: sendState.currentChunkOffset,
+        data: ab
+      });
+    } catch (e) {
+      console.error('发送分块失败', e);
+      sendState.sending = false;
+      return;
+    }
+    sendState.currentChunkOffset = end;
+    sendState.sentBytes += ab.byteLength;
+    tickSendProgress();
+    await new Promise(r => setTimeout(r, 0));
+  }
+  try { connState.activeConn.send({ t: 'file-end', index: sendState.currentFileIndex }); } catch (e) {}
+  sendState.sentFileCount++;
+  sendState.currentFileIndex++;
+  updateSendProgress();
+  setTimeout(() => sendNextFile(), 30);
+}
+
+function tickSendProgress() {
+  const elapsed = (Date.now() - sendState.startTime) / 1000;
+  const speed = elapsed > 0 ? sendState.sentBytes / elapsed : 0;
+  const remaining = sendState.totalBytes - sendState.sentBytes;
+  const eta = speed > 0 ? (remaining / speed) * 1000 : 0;
+  updateSendProgress(speed, eta);
+}
+function updateSendProgress(speed, eta) {
+  const total = sendState.totalBytes || 1;
+  const pct = Math.min(100, (sendState.sentBytes / total) * 100);
+  $('#send-progress-fill').style.width = pct + '%';
+  $('#send-p-count').textContent = `${sendState.sentFileCount}/${sendState.files.length}`;
+  $('#send-p-percent').textContent = Math.floor(pct) + '%';
+  $('#send-p-bytes').textContent = formatBytes(sendState.sentBytes);
+  $('#send-p-total').textContent = formatBytes(sendState.totalBytes);
+  if (speed === undefined) {
+    const elapsed = (Date.now() - sendState.startTime) / 1000;
+    speed = elapsed > 0 ? sendState.sentBytes / elapsed : 0;
+    const remaining = sendState.totalBytes - sendState.sentBytes;
+    eta = speed > 0 ? (remaining / speed) * 1000 : 0;
+  }
+  $('#send-p-speed').textContent = speed > 0 ? formatBytes(speed) + '/s' : '—';
+  $('#send-p-eta').textContent = eta > 0 ? formatTime(eta) : '—';
+}
+
+function finishSend() {
+  sendState.sending = false;
+  const elapsed = Date.now() - sendState.startTime;
+  $('#send-progress-card').style.display = 'none';
+  $('#send-done-card').style.display = 'block';
+  $('#send-done-sub').textContent =
+    `${sendState.files.length} 个文件 · ${formatBytes(sendState.totalBytes)} · 耗时 ${formatTime(elapsed)}`;
+  $('#send-done-files').innerHTML =
+    sendState.files.map(f => `• ${escapeHtml(shortName(f.name, 40))}`).join('<br>');
+
+  idbPut(STORE_SENT, {
+    type: 'sent', time: Date.now(),
+    fileCount: sendState.files.length, totalBytes: sendState.totalBytes,
+    fileNames: sendState.files.map(f => f.name), elapsedMs: elapsed
+  }).catch(console.error);
+}
+
+$('#btn-send-continue').addEventListener('click', () => {
+  if (!connState.activeConn || !connState.activeConn.open) {
+    alert('连接已断开，请重新配对');
+    return;
+  }
+  sendState.files = [];
+  sendState.totalBytes = 0;
+  sendState.sentBytes = 0;
+  sendState.sentFileCount = 0;
+  sendState.currentFileIndex = 0;
+  sendState.currentChunkOffset = 0;
+  sendState.sending = false;
+
+  $('#send-done-card').style.display = 'none';
+  $('#send-progress-card').style.display = 'none';
+  $('#send-file-card').style.display = 'block';
+  $('#send-file-summary').style.display = 'none';
+  $('#btn-send-start').style.display = 'none';
+  $('#send-file-list').innerHTML = '';
+  $('#file-input').value = '';
+
+  const card = $('#send-file-card');
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+
+$('#btn-send-disconnect').addEventListener('click', () => {
+  if (connState.activeConn) { try { connState.activeConn.close(); } catch (e) {} }
+});
+
+// ============================================================
+//  接收端
+// ============================================================
+function finalizeRecvFile() {
+  const meta = recvState.meta;
+  if (!meta) return;
+  const blob = new Blob(recvState.currentChunks, { type: meta.type });
+  recvState.receivedFiles.push({
+    name: meta.name, size: meta.size, type: meta.type, blob, index: meta.index
+  });
+  recvState.receivedFileCount++;
+  recvState.meta = null;
+  recvState.currentChunks = [];
+  recvState.currentReceivedSize = 0;
+  updateRecvProgress();
+  if (recvState.receivedFileCount >= recvState.totalFileCount) finishReceive();
+}
+function tickRecvProgress() {
+  const elapsed = (Date.now() - recvState.startTime) / 1000;
+  const speed = elapsed > 0 ? recvState.receivedBytes / elapsed : 0;
+  const remaining = recvState.totalBytes - recvState.receivedBytes;
+  const eta = speed > 0 ? (remaining / speed) * 1000 : 0;
+  updateRecvProgress(speed, eta);
+}
+function updateRecvProgress(speed, eta) {
+  const total = recvState.totalBytes || 1;
+  const pct = Math.min(100, (recvState.receivedBytes / total) * 100);
+  $('#recv-progress-fill').style.width = pct + '%';
+  $('#recv-p-count').textContent = `${recvState.receivedFileCount}/${recvState.totalFileCount}`;
+  $('#recv-p-percent').textContent = Math.floor(pct) + '%';
+  $('#recv-p-bytes').textContent = formatBytes(recvState.receivedBytes);
+  $('#recv-p-total').textContent = formatBytes(recvState.totalBytes);
+  if (speed === undefined) {
+    const elapsed = (Date.now() - recvState.startTime) / 1000;
+    speed = elapsed > 0 ? recvState.receivedBytes / elapsed : 0;
+    const remaining = recvState.totalBytes - recvState.receivedBytes;
+    eta = speed > 0 ? (remaining / speed) * 1000 : 0;
+  }
+  $('#recv-p-speed').textContent = speed > 0 ? formatBytes(speed) + '/s' : '—';
+  $('#recv-p-eta').textContent = eta > 0 ? formatTime(eta) : '—';
+}
+
+async function finishReceive() {
+  const elapsed = Date.now() - recvState.startTime;
+  $('#recv-progress-card').style.display = 'none';
+  $('#recv-done-card').style.display = 'block';
+  $('#recv-done-sub').textContent =
+    `${recvState.receivedFiles.length} 个文件 · ${formatBytes(recvState.totalBytes)} · 耗时 ${formatTime(elapsed)}`;
+
+  const grid = $('#recv-received-grid');
+  grid.innerHTML = '';
+  recvState.receivedFiles.forEach(f => {
+    const card = document.createElement('div');
+    card.className = 'received-item';
+    const preview = document.createElement('div');
+    preview.className = 'received-preview';
+    if (isImage(f.type)) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(f.blob);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      preview.appendChild(img);
+    } else {
+      preview.textContent = getFileIcon(f.name, f.type);
+    }
+    const body = document.createElement('div');
+    body.className = 'received-body';
+    body.innerHTML = `<div class="received-name" title="${escapeHtml(f.name)}">${escapeHtml(shortName(f.name, 20))}</div>
+      <div class="received-size">${formatBytes(f.size)} · ${escapeHtml(f.type.split('/')[0] || '文件')}</div>`;
+    const dl = document.createElement('a');
+    dl.className = 'received-dl';
+    dl.textContent = '下载';
+    dl.href = '#';
+    dl.addEventListener('click', e => { e.preventDefault(); downloadBlob(f.blob, f.name); });
+    body.appendChild(dl);
+    card.appendChild(preview);
+    card.appendChild(body);
+    grid.appendChild(card);
+  });
+
+  try {
+    const recordId = Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+    await idbPut(STORE_RECV, {
+      id: recordId, type: 'received', time: Date.now(),
+      fileCount: recvState.receivedFiles.length, totalBytes: recvState.totalBytes,
+      fileNames: recvState.receivedFiles.map(f => f.name), elapsedMs: elapsed
+    });
+    for (let i = 0; i < recvState.receivedFiles.length; i++) {
+      await saveRecvFileBlob(recordId, i, recvState.receivedFiles[i].blob);
+    }
+  } catch (e) { console.error('保存接收记录失败:', e); }
+}
+
+function downloadBlob(blob, name) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name || 'file';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+$('#btn-download-all').addEventListener('click', async () => {
+  const files = recvState.receivedFiles;
+  for (const f of files) {
+    downloadBlob(f.blob, f.name);
+    await new Promise(r => setTimeout(r, 350));
+  }
+});
+
+// ============================================================
+//  扫码弹窗
+// ============================================================
+let scanStream = null, scanRafId = null, scanCallback = null;
+
+async function openScanModal(callback) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert('当前浏览器不支持摄像头，请手动输入代码。\n（扫码功能需要 HTTPS 或 localhost 环境）');
+    return;
+  }
+  closeScanModal();
+  scanCallback = callback;
+
+  const modal = $('#scan-modal');
+  const video = $('#scan-modal-video');
+  const canvas = $('#scan-modal-canvas');
+  modal.classList.add('active');
+
+  try {
+    scanStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    });
+    video.srcObject = scanStream;
+    await video.play();
+
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const tick = () => {
+      if (!scanStream) return;
+      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+        const result = jsQR(imageData.data, imageData.width, imageData.height, { inversionAttempts: 'dontInvert' });
+        if (result && result.data) {
+          const match = result.data.trim().match(/\d{4}/);
+          if (match) {
+            const code = match[0];
+            const cb = scanCallback;
+            closeScanModal();
+            if (cb) cb(code);
+            return;
+          }
+        }
+      }
+      scanRafId = requestAnimationFrame(tick);
+    };
+    tick();
+  } catch (e) {
+    closeScanModal();
+    alert('无法访问摄像头：' + e.message + '\n\n请确认页面在 HTTPS 下运行，并允许摄像头权限。');
+  }
+}
+
+function closeScanModal() {
+  if (scanRafId) { cancelAnimationFrame(scanRafId); scanRafId = null; }
+  if (scanStream) {
+    scanStream.getTracks().forEach(t => t.stop());
+    scanStream = null;
+  }
+  const video = $('#scan-modal-video');
+  if (video) video.srcObject = null;
+  const modal = $('#scan-modal');
+  if (modal) modal.classList.remove('active');
+  scanCallback = null;
+}
+
+$('#scan-modal-cancel').addEventListener('click', closeScanModal);
+$('#scan-modal').addEventListener('click', e => {
+  if (e.target.id === 'scan-modal') closeScanModal();
+});
+
+// ============================================================
+//  模式切换 + 输入/扫码事件
+// ============================================================
+['send', 'recv'].forEach(prefix => {
+  const sw = $(`#${prefix}-mode-switch`);
+  const input = $(`#${prefix}-code-input`);
+  const connectBtn = $(`#${prefix}-connect-btn`);
+  const scanBtn = $(`#${prefix}-scan-btn`);
+
+  if (sw) {
+    sw.querySelectorAll('button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        uiMode[prefix] = btn.dataset.mode;
+        try { localStorage.setItem(MODE_STORAGE_KEY, btn.dataset.mode); } catch (e) {}
+        applyUIMode(prefix);
+        if (btn.dataset.mode !== 'scan') closeScanModal();
+      });
+    });
+  }
+
+  if (input) {
+    input.addEventListener('input', e => {
+      e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') connectBtn.click();
+    });
+  }
+
+  if (connectBtn) {
+    connectBtn.addEventListener('click', () => {
+      const code = input.value.trim();
+      if (!/^\d{4}$/.test(code)) {
+        showConnectError(prefix, '请输入 4 位数字代码');
+        return;
+      }
+      attemptConnect(code, false);
+    });
+  }
+
+  if (scanBtn) {
+    scanBtn.addEventListener('click', () => {
+      openScanModal(code => {
+        input.value = code;
+        attemptConnect(code, false);
+      });
+    });
+  }
+});
+
+// ============================================================
+//  近期记录
+// ============================================================
+async function renderRecent() {
+  const list = $('#recent-list');
+  list.innerHTML = '<div class="empty">加载中…</div>';
+  try {
+    const [sent, recv] = await Promise.all([idbGetAll(STORE_SENT), idbGetAll(STORE_RECV)]);
+    const all = [...sent, ...recv].sort((a, b) => b.time - a.time).slice(0, 10);
+    if (!all.length) { list.innerHTML = '<div class="empty">还没有传输记录</div>'; return; }
+    list.innerHTML = '';
+    all.forEach(r => {
+      const div = document.createElement('div');
+      div.className = 'record-item';
+      const direction = r.type === 'sent' ? '发送' : '接收';
+      const timeStr = new Date(r.time).toLocaleString('zh-CN',
+        { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+      const filesPreview = (r.fileNames || []).slice(0, 3)
+        .map(n => escapeHtml(shortName(n, 18))).join('、');
+      const more = (r.fileNames || []).length > 3 ? ` 等 ${r.fileNames.length} 个` : '';
+      div.innerHTML = `
+        <div class="record-head">
+          <span>${direction} · ${r.fileCount} 个文件 · ${formatBytes(r.totalBytes)}</span>
+          <span class="record-time">${timeStr}</span>
+        </div>
+        <div class="record-detail">耗时 ${formatTime(r.elapsedMs)}</div>
+        <div class="record-files">${filesPreview}${more}</div>
+      `;
+      list.appendChild(div);
+    });
+  } catch (e) {
+    console.error(e);
+    list.innerHTML = '<div class="empty">加载记录失败</div>';
+  }
+}
+$('#btn-clear-recent').addEventListener('click', async () => {
+  if (!confirm('确定清空所有近期传输记录？接收到的文件也会被删除。')) return;
+  try {
+    await Promise.all([idbClear(STORE_SENT), idbClear(STORE_RECV), idbClear(STORE_RECV_FILES)]);
+    renderRecent();
+  } catch (e) { alert('清空失败：' + e.message); }
+});
+
+// ============================================================
+//  启动
+// ============================================================
+updateConnectUI('send');
+updateConnectUI('recv');
+initPeer();
+renderRecent();
+
+window.addEventListener('pagehide', () => {
+  closeScanModal();
+  if (connState.peer) { try { connState.peer.destroy(); } catch (e) {} }
+});
+</script>
+</body>
+</html>
